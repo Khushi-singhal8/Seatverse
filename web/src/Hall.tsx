@@ -3,6 +3,7 @@ import { Canvas, useFrame, type ThreeEvent } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { BackSide, Color, Group, InstancedMesh, Object3D, Vector3, PerspectiveCamera } from "three";
+import { io } from "socket.io-client";
 import { youtube, type Details } from "./api";
 import SeatNumbers from "./SeatNumbers";
 
@@ -146,8 +147,11 @@ export default function Hall({ movie, cinema, time, price, showId, onClose }: Pr
   // har 4 second mein bhari seats dobara poochho
   useEffect(() => {
     refresh();
-    const poll = setInterval(refresh, 4000), tick = setInterval(() => setNow(Date.now()), 1000);
-    return () => { clearInterval(poll); clearInterval(tick); };
+    const socket = io();
+    socket.on("connect", () => { socket.emit("watch", showId); refresh(); });
+    socket.on("seats", refresh);
+    const poll = setInterval(refresh, 20_000), tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => { socket.close(); clearInterval(poll); clearInterval(tick); };
   }, [showId]);
 
   // jo seat kisi aur ne le li, use apni selection se hatao

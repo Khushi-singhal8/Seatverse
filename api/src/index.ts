@@ -1,3 +1,8 @@
+import { existsSync } from "node:fs";
+import { createServer } from "node:http";
+import { fileURLToPath } from "node:url";
+import { db } from "./db.js";
+import { startLive } from "./live.js";
 import express from "express";
 import { movie, nowPlaying } from "./tmdb.js";
 
@@ -8,8 +13,9 @@ import { booking } from "./booking.js";
 
 const app = express();
 app.disable("x-powered-by");
+app.set("trust proxy", 1); // hosting ke peeche asli IP, rate limit ke liye
 app.use((_req, res, next) => {
-  res.set({ "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "same-origin" });
+  res.set({ "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "strict-origin-when-cross-origin" });
   next();
 });
 app.use("/api/auth", auth);
@@ -48,4 +54,15 @@ app.get("/api/shows", async (req, res) => {
   }
 });
 
-app.listen(4100, () => console.log("SeatVerse API: http://localhost:4100"));
+app.get("/api/health", async (_req, res) => {
+  try { await db.query("SELECT 1"); res.json({ ok: true }); } catch { res.status(503).json({ ok: false }); }
+});
+
+// production mein yahi server website bhi deta hai
+const web = fileURLToPath(new URL("../../web/dist", import.meta.url));
+if (existsSync(web)) app.use(express.static(web));
+
+const server = createServer(app);
+startLive(server);
+const port = Number(process.env.PORT) || 4100;
+server.listen(port, () => console.log(`SeatVerse API: http://localhost:${port}`));

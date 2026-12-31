@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { Router, json, type Request, type Response } from "express";
 import { currentUser, setup as setupUsers } from "./auth.js";
 import { db } from "./db.js";
+import { seatsChanged } from "./live.js";
 import { movie } from "./tmdb.js";
 
 let ready: Promise<unknown> | undefined;
@@ -60,6 +61,7 @@ booking.post("/bookings", safe(async (req, res) => {
       "INSERT INTO booking_seats (show_id, seat, booking_id) SELECT $1, unnest($2::int[]), $3",
       [showId, seats.sort((a, b) => a - b), made.id]);
     await client.query("COMMIT");
+    seatsChanged(showId);
     res.status(201).json(made);
   } catch (error) {
     await client.query("ROLLBACK");
@@ -74,17 +76,19 @@ booking.post("/bookings", safe(async (req, res) => {
 booking.post("/bookings/:id/confirm", safe(async (req, res) => {
   const user = await currentUser(req);
   if (!user) return void res.status(401).json({ error: "Please log in first." });
-  const { rowCount } = await db.query(
-    "UPDATE bookings SET status = 'confirmed', ticket = $3 WHERE id = $1 AND user_id = $2 AND status = 'held' AND expires_at > now()",
+  const { rowCount, rows } = await db.query(
+    "UPDATE bookings SET status = 'confirmed', ticket = $3 WHERE id = $1 AND user_id = $2 AND status = 'held' AND expires_at > now() RETURNING show_id",
     [id(req.params.id), user.id, randomBytes(16).toString("hex")]);
   if (!rowCount) return void res.status(410).json({ error: "Your hold expired. Please choose seats again." });
+  seatsChanged(rows[0].show_id);
   res.json({ ok: true });
 }));
 
 booking.delete("/bookings/:id", safe(async (req, res) => {
   const user = await currentUser(req);
   if (!user) return void res.status(401).json({ error: "Please log in first." });
-  await db.query("DELETE FROM bookings WHERE id = $1 AND user_id = $2 AND status = 'held'", [id(req.params.id), user.id]);
+  const gone = await db.query("DELETE FROM bookings WHERE id = $1 AND user_id = $2 AND status = 'held' RETURNING show_id", [id(req.params.id), user.id]);
+  if (gone.rowCount) seatsChanged(gone.rows[0].show_id);
   res.json({ ok: true });
 }));
 

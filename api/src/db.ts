@@ -1,2 +1,3 @@
 import pg from "pg";
-export const db = new pg.Pool(); // PGHOST, PGPASSWORD wagairah .env se
+const url = process.env.DATABASE_URL; // hosting par ek hi variable
+export const db = new pg.Pool(url ? { connectionString: url } : {}); // PGHOST, PGPASSWORD wagairah .env se

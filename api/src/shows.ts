@@ -4,7 +4,7 @@ import { db } from "./db.js";
 
 
 let ready: Promise<unknown> | undefined;
-const setup = () => (ready ??= db.query(`
+export const setup = () => (ready ??= db.query(`
   CREATE TABLE IF NOT EXISTS areas (key text PRIMARY KEY);
   CREATE TABLE IF NOT EXISTS cinemas (id bigint PRIMARY KEY, name text NOT NULL,
     lat double precision NOT NULL, lon double precision NOT NULL);

@@ -248,3 +248,9 @@ header h1.logo a { display: inline-flex; align-items: center; gap: 12px; text-de
 .auth .dialog button.close { position: absolute; top: 12px; right: 12px; width: 32px; height: 32px; padding: 0; background: #ffffff14; }
 .dialog .error { margin: 0; opacity: 1; color: #ff9b8a; }
 @keyframes drop { from { opacity: 0; transform: translateY(-8px) scale(.97); } to { opacity: 1; transform: none; } }
+
+/* phone browsers 3D cards par backdrop blur galat draw karte hain, isliye hata diya */
+.glass, .pill { backdrop-filter: none; -webkit-backdrop-filter: none; }
+.glass { background: linear-gradient(150deg, #8a6038, #3a2011); }
+.glass img { display: block; }
+@media (max-width: 700px) { .pill { background: #2b1a0e; } .overlay { backdrop-filter: none; background: #0a0402f2; } }

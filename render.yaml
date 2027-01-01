@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: seatverse
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    autoDeployTrigger: checksPass
+    envVars:
+      - { key: DATABASE_URL, sync: false }
+      - { key: TMDB_API_KEY, sync: false }
+      - { key: GOOGLE_CLIENT_ID, sync: false }
+      - { key: BREVO_API_KEY, sync: false }
+      - { key: MAIL_FROM, sync: false }

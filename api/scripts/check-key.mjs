@@ -1,4 +1,4 @@
-﻿// TMDB key sahi hai ya nahi, ye check karta hai
+// TMDB key sahi hai ya nahi, ye check karta hai
 const key = process.env.TMDB_API_KEY;
 const res = await fetch(`https://api.tmdb.org/3/movie/now_playing?region=IN&api_key=${key}`);
 if (!res.ok) {

@@ -1,0 +1,17 @@
+# sirf local ke liye: docker compose up --build  ->  http://localhost:4100
+services:
+  db:
+    image: postgres:18-alpine
+    environment: { POSTGRES_PASSWORD: local, POSTGRES_DB: seatverse }
+    volumes: ["data:/var/lib/postgresql"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 3s, retries: 20 }
+  app:
+    build: .
+    ports: ["4100:4100"]
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgres://postgres:local@db:5432/seatverse
+      TMDB_API_KEY: ${TMDB_API_KEY}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    depends_on: { db: { condition: service_healthy } }
+volumes: { data: {} }

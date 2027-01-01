@@ -13,17 +13,44 @@ export const setup = () => (ready ??= db.query(`
     UNIQUE (cinema_id, movie_id, starts_at));
 `).catch((e) => { ready = undefined; throw e; }));
 
+const MIRRORS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
+let blockedUntil = 0;
+
+// ek server fail ho to doosra; dono fail hon to 10 minute tak dobara intezaar nahi
+async function findCinemas(query: string): Promise<any[] | null> {
+  if (Date.now() < blockedUntil) return null;
+  for (const url of MIRRORS) {
+    try {
+      const res = await fetch(url, {
+        method: "POST", body: new URLSearchParams({ data: query }),
+        headers: { "User-Agent": "SeatVerse-student-project/1.0" }, signal: AbortSignal.timeout(12_000),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return ((await res.json()) as { elements: any[] }).elements;
+    } catch (error) {
+      console.error(`Map service failed (${url}): ${(error as Error).message}`);
+    }
+  }
+  blockedUntil = Date.now() + 10 * 60_000;
+  return null;
+}
+
+// saaf "Demo" naam wale hall, taaki koi inhe asli na samjhe. Negative id = demo
+async function addDemoHalls(lat: number, lon: number) {
+  const base = Math.round((lat + 90) * 100) * 100_000 + Math.round((lon + 180) * 100);
+  for (let i = 1; i <= 3; i++)
+    await db.query("INSERT INTO cinemas VALUES ($1,$2,$3,$4) ON CONFLICT (id) DO NOTHING",
+      [-(base * 10 + i), `Demo Cinema ${i} (sample hall)`, lat + i * 0.008, lon - i * 0.006]);
+}
+
 // Asli cinema halls OpenStreetMap se. Har ilake ke liye ek hi baar, phir database se
 async function importCinemas(lat: number, lon: number) {
   const key = `${lat.toFixed(2)},${lon.toFixed(2)}`;
   if ((await db.query("SELECT 1 FROM areas WHERE key = $1", [key])).rowCount) return;
   const query = `[out:json][timeout:20];nwr["amenity"="cinema"](around:15000,${lat},${lon});out center 40;`;
-  const res = await fetch("https://overpass-api.de/api/interpreter", {
-    method: "POST", body: new URLSearchParams({ data: query }),
-    headers: { "User-Agent": "SeatVerse-student-project/1.0" }, signal: AbortSignal.timeout(25_000),
-  });
-  if (!res.ok) throw new Error(`Overpass ${res.status}`);
-  for (const e of ((await res.json()) as { elements: any[] }).elements) {
+  const elements = await findCinemas(query);
+  if (!elements) return addDemoHalls(lat, lon); // map service ne mana kiya
+  for (const e of elements) {
     const at = e.center ?? e;
     if (!e.tags?.name) continue;
     await db.query("INSERT INTO cinemas VALUES ($1,$2,$3,$4) ON CONFLICT (id) DO NOTHING",
@@ -47,10 +74,11 @@ export async function showsFor(movieId: number, lat: number, lon: number, day: n
      ORDER BY power(lat - $1, 2) + power((lon - $2) * cos(radians($1)), 2) LIMIT 8`, [lat, lon]);
 
   const date = istDate(day);
+  const real = cinemas.filter((c) => Number(c.id) > 0); // asli mil gaye to demo mat dikhao
   const result = [];
-  for (const c of cinemas) {
+  for (const c of real.length ? real : cinemas) {
     // DEMO timings: asli showtime nahi hain
-    const seed = Number(c.id) + movieId;
+    const seed = Math.abs(Number(c.id)) + movieId;
     for (let i = 0; i < 4; i++)
       await db.query(
         `INSERT INTO shows (cinema_id, movie_id, starts_at, price) VALUES ($1,$2,$3,$4)
